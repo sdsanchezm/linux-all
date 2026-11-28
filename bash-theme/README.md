@@ -2,6 +2,12 @@
 
 In Bash `PS1`, the symbols `\u`, `\w`, and `\h` are prompt escape sequences. Bash automatically replaces them with information about your current session whenever it displays the prompt.
 
+## location
+
+- normally at: `~/.oh-my-bash/themes/krauskork`
+- filename: `krauskork.theme.sh`
+- then update file `~/.bashrc` theme name
+
 ## 1. Common Bash prompt sequences
 
 | Code | Meaning | Example output |
