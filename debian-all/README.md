@@ -7,6 +7,7 @@ security, and verifying the installation.
 
 ## Table of contents
 
+- [Before you start](#before-you-start)
 - [Update your system](#update-your-system)
 - [Configure Debian repositories](#configure-debian-repositories)
 - [Install essential software](#install-essential-software)
@@ -18,22 +19,39 @@ security, and verifying the installation.
 - [Improve laptop power management](#improve-laptop-power-management)
 - [Install multimedia support](#install-multimedia-support)
 - [Clean up and verify your installation](#clean-up-and-verify-your-installation)
-- [Recommended priorities](#recommended-priorities)
 - [Tailor the next steps](#tailor-the-next-steps)
+- [Suggested order](#suggested-order)
+
+## Before you start
+
+The network should already be working. The commands below use `sudo`. If the
+installer set a root password and your account is not in the `sudo` group, add
+it from a root shell, then log out and back in:
+
+```bash
+su -
+usermod -aG sudo youruser
+```
+
+Replace `youruser` with your login name. After the new login, `groups` should
+list `sudo`.
 
 ## Update your system
 
-Open a terminal and update the package lists and installed packages:
+Open a terminal and update the package lists and installed packages. Review
+the transaction before accepting it:
 
 ```bash
 sudo apt update
-sudo apt full-upgrade -y
+sudo apt full-upgrade
 ```
 
-Remove unnecessary packages and clean the local package cache:
+Remove packages that were installed only as dependencies, then clean the local
+package cache. Review the removal list before accepting it. `--purge` also
+deletes leftover configuration files for those packages:
 
 ```bash
-sudo apt autoremove --purge -y
+sudo apt autoremove --purge
 sudo apt clean
 ```
 
@@ -48,30 +66,69 @@ sudo reboot
 Debian separates packages into repository components:
 
 - `main` — free and officially supported software.
-- `contrib` — free software that depends on non-free software.
-- `non-free` — non-free software.
+- `contrib` — free software that depends on something outside `main`.
+- `non-free` — software that does not meet the Debian Free Software Guidelines.
 - `non-free-firmware` — proprietary firmware, often needed for Wi-Fi and
   graphics hardware.
 
-For most desktop users, enabling all four is practical. Check your repository
-configuration:
+A fresh Debian 13 installation writes one-line entries to
+`/etc/apt/sources.list`. The default components are `main` and
+`non-free-firmware`. For most desktops, add `contrib` and `non-free` as well.
+The NVIDIA driver, in particular, comes from `non-free`.
+
+See which source files you have:
+
+```bash
+ls /etc/apt/sources.list /etc/apt/sources.list.d/
+```
+
+Keep the mirror URIs that are already there. Add `contrib` and `non-free` on
+every Debian suite: `trixie`, `trixie-updates`, and `trixie-security`. A
+default mirror then looks like this:
+
+```text
+deb https://deb.debian.org/debian trixie main contrib non-free non-free-firmware
+deb https://security.debian.org/debian-security trixie-security main contrib non-free non-free-firmware
+deb https://deb.debian.org/debian trixie-updates main contrib non-free non-free-firmware
+```
+
+Give any `deb-src` lines the same component list. A commented `deb cdrom:` line
+can stay as it is.
+
+Edit that file with:
 
 ```bash
 sudo nano /etc/apt/sources.list
 ```
 
-On a standard Debian 13 installation using deb822 sources, you may instead need
-to edit:
-
-```bash
-sudo nano /etc/apt/sources.list.d/debian.sources
-```
-
-Make sure the `Components:` line includes:
+`/etc/apt/sources.list.d/debian.sources` is the deb822 format. A new Debian 13
+install does not create it. You get that file from `sudo apt modernize-sources`
+(the old file is kept as `sources.list.bak`) or from an upgrade that followed
+the release notes. In deb822, components live on a `Components:` line. Set
+every Debian stanza, including security. This is the same default mirror in
+that format:
 
 ```text
+Types: deb
+URIs: https://deb.debian.org/debian
+Suites: trixie trixie-updates
 Components: main contrib non-free non-free-firmware
+Signed-By: /usr/share/keyrings/debian-archive-keyring.pgp
+
+Types: deb
+URIs: https://security.debian.org/debian-security
+Suites: trixie-security
+Components: main contrib non-free non-free-firmware
+Signed-By: /usr/share/keyrings/debian-archive-keyring.pgp
 ```
+
+`debian-archive-keyring.pgp` is the keyring path the Trixie release notes treat
+as canonical. The `.gpg` name beside it is a compatibility symlink.
+
+Keep one active copy of the Debian archive. With both `sources.list` and
+`debian.sources` enabled, `apt update` sees each suite twice. Details are in
+the release notes section
+[Preparing APT sources files](https://www.debian.org/releases/trixie/release-notes/upgrading.en.html#preparing-apt-sources-files).
 
 Then update the package lists:
 
@@ -94,47 +151,50 @@ sudo apt install -y \
   btop \
   unzip \
   zip \
-  p7zip-full \
+  7zip \
   build-essential \
   ca-certificates \
   gnupg \
-  software-properties-common \
-  apt-transport-https \
   lsb-release \
   bash-completion \
   tree \
   rsync
 ```
 
-Some packages may already be installed; that's fine.
+On Debian 13, `7zip` provides the `7z` command. Some of these packages may
+already be installed.
 
 ## Install firmware and hardware support
 
-If you're using a laptop or desktop, make sure your hardware works correctly.
-
-Install firmware:
+Install the firmware metapackage. It depends on the free and non-free firmware
+collections:
 
 ```bash
-sudo apt install -y firmware-linux firmware-linux-nonfree
+sudo apt install -y firmware-linux
 ```
 
-For Intel or AMD microcode, install the package for your processor:
+`firmware-linux` also recommends both CPU microcode packages. With apt's
+default of installing recommended packages, they may already be present.
+Confirm the CPU, and install the matching package if it is missing:
+
+```bash
+lscpu | grep -E 'Vendor ID|Model name'
+```
+
+Intel (`GenuineIntel`):
 
 ```bash
 sudo apt install -y intel-microcode
 ```
 
-Or, for AMD:
+AMD (`AuthenticAMD`):
 
 ```bash
 sudo apt install -y amd64-microcode
 ```
 
-For graphics drivers, the choice depends on your hardware:
-
-- **Intel:** usually works with the default kernel drivers.
-- **AMD:** usually works with the default kernel drivers and Mesa.
-- **NVIDIA:** install the appropriate proprietary driver if needed.
+Installing both microcode packages is harmless. The kernel loads the one that
+matches the CPU.
 
 Check your graphics hardware:
 
@@ -142,41 +202,73 @@ Check your graphics hardware:
 lspci | grep -Ei 'vga|3d|display'
 ```
 
-## Enable a firewall
+- **Intel:** the kernel driver from the default install.
+- **AMD:** the kernel driver and Mesa, already installed with the desktop.
+- **NVIDIA:** the proprietary driver from `non-free` when you need it. The
+  repository section has to include `non-free` first.
 
-For a desktop, UFW is a simple way to manage firewall rules. If you use SSH to
-connect to this computer, allow SSH **before** enabling the firewall:
+For NVIDIA, ask Debian which driver package matches the card:
 
 ```bash
-sudo apt install ufw
-sudo ufw default deny incoming
-sudo ufw default allow outgoing
-sudo ufw allow OpenSSH
-sudo ufw enable
+sudo apt install -y nvidia-detect
+nvidia-detect
 ```
 
-Check the firewall status:
+Install the package name it prints. For current hardware that is usually
+`nvidia-driver`:
 
 ```bash
+sudo apt install -y nvidia-driver
+sudo reboot
+```
+
+With Secure Boot enabled, the kernel will refuse an unsigned NVIDIA module.
+Signing the module is covered on the
+[Debian NVIDIA graphics drivers](https://wiki.debian.org/NvidiaGraphicsDrivers)
+page.
+
+## Enable a firewall
+
+For a desktop, UFW is a simple way to manage firewall rules:
+
+```bash
+sudo apt install -y ufw
+sudo ufw default deny incoming
+sudo ufw default allow outgoing
+```
+
+If you connect to this computer over SSH, install the OpenSSH server first.
+That package ships the `OpenSSH` profile. Allow the profile before enabling
+the firewall:
+
+```bash
+sudo apt install -y openssh-server
+sudo ufw allow OpenSSH
+```
+
+Enable the firewall. UFW asks for confirmation because existing connections
+can drop:
+
+```bash
+sudo ufw enable
 sudo ufw status verbose
 ```
 
 ## Enable automatic security updates
 
-Install unattended upgrades:
+A desktop install often has unattended upgrades enabled already. Install the
+packages and turn the schedule on:
 
 ```bash
-sudo apt install unattended-upgrades apt-listchanges
-```
-
-Enable automatic updates:
-
-```bash
+sudo apt install -y unattended-upgrades apt-listchanges
 sudo dpkg-reconfigure unattended-upgrades
 ```
 
-Choose **Yes** when prompted. This helps keep your system protected without
-having to manually install every security update.
+Choose **Yes** when prompted. `dpkg-reconfigure` writes
+`/etc/apt/apt.conf.d/20auto-upgrades`. The origins that get installed
+automatically are set in `/etc/apt/apt.conf.d/50unattended-upgrades`. The
+default is security updates. Point-release and other package updates still go
+through the manual `apt full-upgrade` in [Update your system](#update-your-system).
 
 ## Configure system information and monitoring
 
@@ -190,7 +282,16 @@ sudo apt install -y \
   nvme-cli \
   inxi \
   lsof \
-  sysstat
+  sysstat \
+  needrestart
+```
+
+`lm-sensors` stays quiet until chip detection has been run once. The command
+asks a series of questions; the default answer is the usual choice. It can
+update `/etc/modules`:
+
+```bash
+sudo sensors-detect
 ```
 
 Useful commands:
@@ -203,128 +304,147 @@ lsblk -f
 ```
 
 These tools help you understand your hardware, temperatures, storage, and
-system configuration.
+system configuration. `sudo needrestart` reports services and a kernel reboot
+still pending after later upgrades.
 
 ## Configure backups
 
-Don't wait until something goes wrong. Some useful backup tools include:
+Set up backups while the system is still healthy.
 
-- **Timeshift** — system snapshots.
-- **Déjà Dup** — simple personal file backups.
-- **BorgBackup** — advanced deduplicated backups.
-
-For example, to install Timeshift:
+Timeshift keeps system snapshots and excludes home directories by default, so
+personal files need a second tool. Snapshots also stay on this machine until
+you point them at another disk:
 
 ```bash
-sudo apt install timeshift
+sudo apt install -y timeshift
 ```
 
-System snapshots are not a substitute for backups on a separate disk or remote
-location.
+For personal files, Déjà Dup is a simple graphical backup tool:
+
+```bash
+sudo apt install -y deja-dup
+```
+
+BorgBackup is the deduplicated option for archives on another disk or a remote
+target:
+
+```bash
+sudo apt install -y borgbackup
+```
+
+Keep a copy of personal files on a separate disk or a remote location.
+Snapshots on the same disk are one layer of recovery, alongside that copy.
 
 ## Improve laptop power management
 
-For laptops, install TLP:
+Start with the desktop's own power settings. On MATE that is MATE Power
+Management: lid-close behavior, screen dimming, suspend, and battery alerts.
+GNOME and KDE use `power-profiles-daemon` for the same role.
+
+Install TLP only when you want tuning beyond those settings. Stop the other
+system power service first. If `power-profiles-daemon` is not installed, the
+`disable` and `mask` commands report a missing unit; enable TLP anyway:
 
 ```bash
-sudo apt install tlp
+sudo apt install -y tlp
+sudo systemctl disable --now power-profiles-daemon
+sudo systemctl mask power-profiles-daemon
 sudo systemctl enable --now tlp
-```
-
-Check its status:
-
-```bash
 sudo tlp-stat -s
 ```
 
-You can also use `power-profiles-daemon` if you prefer desktop-integrated power
-profiles. Avoid running competing power-management services simultaneously.
+To hand power control back to `power-profiles-daemon`:
+
+```bash
+sudo systemctl disable --now tlp
+sudo systemctl mask tlp
+sudo systemctl unmask power-profiles-daemon
+sudo systemctl enable --now power-profiles-daemon
+```
+
+On MATE, stopping and masking TLP is enough. MATE Power Management starts with
+the desktop session.
 
 ## Install multimedia support
 
-For audio, video, and common multimedia formats:
+Install the usual playback tools:
+
+```bash
+sudo apt install -y ffmpeg vlc
+```
+
+Further codec and font packages are listed on the
+[Debian multimedia wiki](https://wiki.debian.org/Multimedia).
+
+Check the running audio server before changing it:
+
+```bash
+pactl info
+```
+
+When `Server Name` contains `PipeWire`, the desktop is already using it. That
+includes current MATE, GNOME, and KDE installs. When it does not, install the
+PipeWire session:
 
 ```bash
 sudo apt install -y \
-  ffmpeg \
-  vlc \
   pipewire \
   wireplumber \
   pipewire-audio \
   pipewire-pulse
 ```
 
-If you're using GNOME or KDE, check whether PipeWire is already configured
-before changing your audio setup.
-
 ## Clean up and verify your installation
 
-Update and clean up packages:
+After the packages above are installed, update and clean up again. Review what
+apt proposes to add or remove before accepting:
 
 ```bash
 sudo apt update
-sudo apt full-upgrade -y
-sudo apt autoremove --purge -y
+sudo apt full-upgrade
+sudo apt autoremove --purge
 ```
 
-Check your Debian version:
+Check your Debian version, failed services, and free disk space:
 
 ```bash
 cat /etc/debian_version
 cat /etc/os-release
-```
-
-Check for failed system services and available disk space:
-
-```bash
 systemctl --failed
 df -h
+sudo needrestart
 ```
 
-Also check the [official Debian 13 errata](https://www.debian.org/releases/trixie/errata)
+`needrestart` is installed with the diagnostic tools above. Also check the
+[official Debian 13 errata](https://www.debian.org/releases/trixie/errata)
 for known issues and updates.
-
-## Recommended priorities
-
-If you don't want to do everything immediately, prioritize these steps:
-
-1. Update Debian.
-2. Configure firmware and graphics drivers.
-3. Install essential terminal utilities.
-4. Enable automatic security updates.
-5. Configure a firewall.
-6. Set up backups.
-7. Install your preferred applications.
-8. Customize your desktop environment.
 
 ## Tailor the next steps
 
-Based on your setup — a **MATE laptop** for **authorized security learning**
-and **programming and development** — these are the most useful next steps.
+The sections above are a general desktop checklist. From here on, the plan is
+this machine: a **MATE laptop** used for **programming and development** and
+for **authorized security learning**.
 
 ### MATE and laptop setup
 
-- Use **MATE Power Management** to configure lid-close behavior, screen
-  dimming, suspend, and battery alerts.
-- Keep just one battery/power tuning service enabled. Debian's desktop power
-  settings are a good starting point; use TLP only if you need additional
-  tuning, and avoid running it alongside another service that manages the same
-  power settings.
-- Enable automatic screen locking and use a strong login password. If you
-  reinstall Debian, consider enabling full-disk encryption in the installer.
+- Use **MATE Power Management** for lid-close behavior, screen dimming,
+  suspend, and battery alerts. Add TLP only when you need extra tuning, and
+  follow [Improve laptop power management](#improve-laptop-power-management)
+  so only one power service stays enabled.
+- Enable automatic screen locking and use a strong login password. Full-disk
+  encryption is selected in the installer, so turn it on if you reinstall.
 - Keep regular backups, especially before development work or system changes.
+  Pair Timeshift with a home-directory backup from
+  [Configure backups](#configure-backups).
 
 ### Programming and development
 
-Install a practical baseline for common development work:
+The [essential software](#install-essential-software) list already includes
+`build-essential`, `git`, `curl`, `wget`, and `ca-certificates`. Add the
+language tools:
 
 ```bash
 sudo apt install -y \
-  build-essential \
-  git \
-  curl \
-  wget \
-  ca-certificates \
   pkg-config \
   python3 \
   python3-venv \
@@ -339,8 +459,9 @@ sudo apt install -y \
 - Use Git for version control and keep separate repositories for your projects.
 - Use a Python virtual environment per project rather than installing project
   dependencies globally.
-- Keep language toolchains and project dependencies updated; use each
-  project's documented setup and lock files for reproducible builds.
+- Debian's `nodejs`, `npm`, `rustc`, and `cargo` track the stable release.
+  When a project needs a newer toolchain, use that language's version manager
+  and the project's lockfile.
 - Add an editor or IDE that fits your workflow, such as VS Code, and install
   extensions only from sources you trust.
 
@@ -361,11 +482,28 @@ sudo apt install -y \
   specialized security tools instead of turning the laptop into an
   always-on testing environment.
 
-### Suggested order
+Install KVM and virt-manager for that lab VM:
 
-1. Finish system updates, firmware setup, automatic security updates, and
-   backups.
-2. Configure MATE's power and screen-lock settings.
-3. Install your development baseline and set up Git.
-4. Create an isolated VM for authorized security training.
+```bash
+sudo apt install -y qemu-kvm libvirt-daemon-system libvirt-clients virt-manager
+sudo usermod -aG libvirt "$USER"
+```
 
+Log out and back in so membership in the `libvirt` group applies. `virsh list
+--all` should then connect. In virt-manager, attach training VMs to an isolated
+or host-only network. The default NAT network can still reach the internet.
+Keep the VM off a bridge onto a LAN that has devices you do not own.
+
+## Suggested order
+
+When you are not doing every section in one sitting, use this order:
+
+1. Update Debian, and confirm your account can use `sudo`.
+2. Confirm repository components, then firmware and graphics drivers.
+3. Install essential terminal utilities and the development baseline.
+4. Enable automatic security updates.
+5. Configure the firewall. Allow OpenSSH first when you reach this machine
+   over SSH.
+6. Set up backups: system snapshots and a separate copy of home files.
+7. Configure MATE power settings and screen lock.
+8. Create an isolated VM for authorized security training.
